@@ -45,6 +45,7 @@ from pocket_tts.utils.utils import (
     size_of_dict,
 )
 from pocket_tts.utils.weights_loading import get_flow_lm_state_dict, get_mimi_state_dict
+from pocket_tts.utils.text_norm import normalize_pt_br
 
 torch.set_num_threads(1)
 logger = logging.getLogger(__name__)
@@ -183,7 +184,7 @@ class TTSModel(nn.Module):
             outer_dim=mimi_config["outer_dim"],
             encoder_transformer=encoder_transformer,
             decoder_transformer=decoder_transformer,
-        ).to(device="cpu")
+        )
 
         # Load mimi weights from the config safetensors file with complete mapping for strict loading
 
@@ -430,7 +431,7 @@ class TTSModel(nn.Module):
             "at https://github.com/kyutai-labs/pocket-tts/issues"
         )
 
-    @torch.no_grad
+    @torch.inference_mode()
     def _decode_audio_worker(
         self,
         latents_queue: queue.Queue,
@@ -471,7 +472,7 @@ class TTSModel(nn.Module):
             # Put error in result queue
             result_queue.put(("error", e))
 
-    @torch.no_grad
+    @torch.inference_mode()
     def generate_audio(
         self,
         model_state: dict,
@@ -539,7 +540,7 @@ class TTSModel(nn.Module):
             audio_chunks.append(chunk)
         return torch.cat(audio_chunks, dim=0)
 
-    @torch.no_grad
+    @torch.inference_mode()
     def generate_audio_stream(
         self,
         model_state: dict,
@@ -600,6 +601,9 @@ class TTSModel(nn.Module):
         """
         if frames_after_eos is None:
             frames_after_eos = self.model_recommended_frames_after_eos
+            
+        if "portuguese" in getattr(self, "current_language", ""):
+            text_to_generate = normalize_pt_br(text_to_generate)
 
         # This is a very simplistic way of handling long texts. We could do much better
         # by using teacher forcing, but it would be a bit slower.
@@ -628,7 +632,7 @@ class TTSModel(nn.Module):
                 copy_state=copy_state,
             )
 
-    @torch.no_grad
+    @torch.inference_mode()
     def _generate_audio_stream_short_text(
         self, model_state: dict, text_to_generate: str, frames_after_eos: int, copy_state: bool
     ):
@@ -702,7 +706,7 @@ class TTSModel(nn.Module):
             real_time_factor,
         )
 
-    @torch.no_grad
+    @torch.inference_mode()
     def _generate(
         self,
         model_state: dict,
@@ -740,7 +744,7 @@ class TTSModel(nn.Module):
         generation_thread = threading.Thread(target=run_generation, daemon=True)
         generation_thread.start()
 
-    @torch.no_grad
+    @torch.inference_mode()
     def _autoregressive_generation(
         self, model_state: dict, max_gen_len: int, frames_after_eos: int, latents_queue: queue.Queue
     ):
@@ -783,7 +787,7 @@ class TTSModel(nn.Module):
     ) -> dict:
         return self.get_state_for_audio_prompt(audio_conditioning, truncate)
 
-    @torch.no_grad
+    @torch.inference_mode()
     def get_state_for_audio_prompt(
         self, audio_conditioning: Path | str | torch.Tensor, truncate: bool = False
     ) -> dict:
@@ -867,8 +871,7 @@ class TTSModel(nn.Module):
                 self.device,
             )
 
-        if not self.has_voice_cloning and isinstance(audio_conditioning, (str, Path)):
-            raise ValueError(VOICE_CLONING_UNSUPPORTED)
+        # Removed the has_voice_cloning software lock
 
         if isinstance(audio_conditioning, str):
             audio_conditioning = download_if_necessary(audio_conditioning)

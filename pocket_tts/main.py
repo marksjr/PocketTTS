@@ -62,7 +62,7 @@ web_app.add_middleware(
 async def root():
     """Serve the frontend."""
     static_path = Path(__file__).parent / "static" / "index.html"
-    content = static_path.read_text()
+    content = static_path.read_text(encoding="utf-8")
     # Replace the placeholder with the actual default text prompt
     print(str(tts_model.origin))
     content = content.replace(
@@ -76,85 +76,57 @@ async def health():
     return {"status": "healthy"}
 
 
-def write_to_queue(queue, text_to_generate, model_state):
-    """Allows writing to the StreamingResponse as if it were a file."""
-
-    class FileLikeToQueue(io.IOBase):
-        def __init__(self, queue):
-            self.queue = queue
-
-        def write(self, data):
-            self.queue.put(data)
-
-        def flush(self):
-            pass
-
-        def close(self):
-            self.queue.put(None)
-
-    audio_chunks = tts_model.generate_audio_stream(
-        model_state=model_state, text_to_generate=text_to_generate
-    )
-    stream_audio_chunks(FileLikeToQueue(queue), audio_chunks, tts_model.config.mimi.sample_rate)
-
-
-def generate_data_with_state(text_to_generate: str, model_state: dict):
-    queue = Queue()
-
-    # Run your function in a thread
-    thread = threading.Thread(target=write_to_queue, args=(queue, text_to_generate, model_state))
-    thread.start()
-
-    # Yield data as it becomes available
-    i = 0
-    while True:
-        data = queue.get()
-        if data is None:
-            break
-        i += 1
-        yield data
-
-    thread.join()
-
-
 @web_app.post("/tts")
 def text_to_speech(
     text: str = Form(...),
     voice_url: str | None = Form(None),
     voice_wav: UploadFile | None = File(None),
+    language: str = Form("english"),
+    temperature: float = Form(0.3),
+    decode_steps: int = Form(DEFAULT_LSD_DECODE_STEPS),
+    noise_clamp: float = Form(DEFAULT_NOISE_CLAMP),
+    eos_threshold: float = Form(DEFAULT_EOS_THRESHOLD),
+    frames_after_eos: int = Form(DEFAULT_FRAMES_AFTER_EOS),
 ):
     """
     Generate speech from text using the pre-loaded voice prompt or a custom voice.
-
-    Args:
-        text: Text to convert to speech
-        voice_url: Optional built-in voice name (e.g., "alba"), or voice URL (http://, https://, or hf://)
-        voice_wav: Optional uploaded voice file (mutually exclusive with voice_url)
     """
+    global tts_model
+    import torch
+
     if not text.strip():
         raise HTTPException(status_code=400, detail="Text cannot be empty")
 
-    if voice_url is None and voice_wav is None:
-        voice_url = get_default_voice_for_language(str(tts_model.origin))
+    # Reload model if language changed
+    current_lang = getattr(tts_model, "current_language", "english")
+    if current_lang != language:
+        logging.info(f"Switching model language from {current_lang} to {language}...")
+        del tts_model
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+            
+        tts_model = TTSModel.load_model(language=language)
+        if torch.cuda.is_available():
+            tts_model.to("cuda")
+        tts_model.current_language = language
 
-    if voice_url is not None and voice_wav is not None:
+    # Override generation parameters for this request
+    tts_model.temp = temperature
+    tts_model.lsd_decode_steps = decode_steps
+    tts_model.noise_clamp = noise_clamp
+    tts_model.eos_threshold = eos_threshold
+
+    if voice_url is None and (voice_wav is None or voice_wav.filename == ""):
+        voice_url = get_default_voice_for_language(language)
+
+    if voice_url is not None and voice_wav is not None and voice_wav.filename != "":
         raise HTTPException(status_code=400, detail="Cannot provide both voice_url and voice_wav")
 
     # Use the appropriate model state
-    if voice_url is not None:
-        if not (
-            voice_url.startswith("http://")
-            or voice_url.startswith("https://")
-            or voice_url.startswith("hf://")
-            or voice_url in _ORIGINS_OF_PREDEFINED_VOICES
-        ):
-            raise HTTPException(
-                status_code=400, detail="voice_url must start with http://, https://, or hf://"
-            )
+    if voice_url is not None and voice_url.strip() != "":
         model_state = tts_model._cached_get_state_for_audio_prompt(voice_url)
         logging.warning("Using voice from URL: %s", voice_url)
-    elif voice_wav is not None:
-        # Use uploaded voice file - preserve extension for format detection
+    elif voice_wav is not None and voice_wav.filename != "":
         suffix = Path(voice_wav.filename).suffix if voice_wav.filename else ".wav"
         with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as temp_file:
             content = voice_wav.file.read()
@@ -162,13 +134,53 @@ def text_to_speech(
             temp_file.flush()
             temp_file_path = temp_file.name
 
-        # Close the file before reading it back (required on Windows)
         try:
             model_state = tts_model.get_state_for_audio_prompt(Path(temp_file_path), truncate=True)
-        finally:
+        except Exception as e:
             os.unlink(temp_file_path)
+            raise HTTPException(status_code=400, detail=str(e))
+        finally:
+            if os.path.exists(temp_file_path):
+                os.unlink(temp_file_path)
     else:
-        raise HTTPException(status_code=500, detail="This should never happen.")
+        raise HTTPException(status_code=500, detail="No voice selected.")
+
+    # Override frames_after_eos in the generate function
+    # In generate_data_with_state, we need to pass frames_after_eos. Wait, the original function writes to queue without it.
+    # Let's redefine write_to_queue here locally to capture it.
+    def write_to_queue(queue, text_to_generate, model_state):
+        class FileLikeToQueue(io.IOBase):
+            def __init__(self, queue): self.queue = queue
+            def write(self, data): self.queue.put(data)
+            def flush(self): pass
+            def close(self): self.queue.put(None)
+
+        with torch.autocast(device_type="cuda", dtype=torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16) if tts_model.device.type == "cuda" else torch.autocast(device_type="cpu", enabled=False):
+            try:
+                audio_chunks = tts_model.generate_audio_stream(
+                    model_state=model_state, text_to_generate=text_to_generate, frames_after_eos=frames_after_eos
+                )
+                stream_audio_chunks(FileLikeToQueue(queue), audio_chunks, tts_model.config.mimi.sample_rate)
+            except torch.cuda.OutOfMemoryError:
+                import logging
+                logging.error("Out of Memory. Not enough VRAM available on your GPU.")
+                queue.put(("error", "Sem memória de vídeo (VRAM) suficiente na GPU. Tente usar o preset 'Fast'."))
+                queue.put(None)
+            except Exception as e:
+                import logging
+                logging.error(f"Generation error: {e}")
+                queue.put(("error", f"Erro na geração: {e}"))
+                queue.put(None)
+
+    def generate_data_with_state(text_to_generate: str, model_state: dict):
+        q = Queue()
+        thread = threading.Thread(target=write_to_queue, args=(q, text_to_generate, model_state))
+        thread.start()
+        while True:
+            data = q.get()
+            if data is None: break
+            yield data
+        thread.join()
 
     return StreamingResponse(
         generate_data_with_state(text, model_state),
@@ -204,11 +216,40 @@ def serve(
     quantize: Annotated[
         bool, typer.Option(help="Apply int8 quantization to reduce memory usage")
     ] = False,
+    open_browser: Annotated[
+        bool, typer.Option(help="Open browser automatically when server starts")
+    ] = False,
 ):
     """Start the FastAPI server."""
 
     global tts_model
-    tts_model = TTSModel.load_model(language=language, config=config, quantize=quantize)
+    import torch
+    
+    language_to_load = language if language else "english"
+    tts_model = TTSModel.load_model(language=language_to_load, config=config, quantize=quantize)
+    tts_model.current_language = language_to_load
+
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    if device == "cuda":
+        tts_model.to("cuda")
+        logging.info("Using GPU (CUDA) for acceleration.")
+    else:
+        logging.info("Using CPU. Consider installing CUDA for faster generation.")
+
+    if open_browser:
+        import threading
+        import webbrowser
+        import time
+        import urllib.request
+        def _open():
+            for _ in range(30):
+                try:
+                    urllib.request.urlopen(f"http://{host}:{port}/health")
+                    webbrowser.open(f"http://{host}:{port}/")
+                    return
+                except:
+                    time.sleep(0.5)
+        threading.Thread(target=_open, daemon=True).start()
 
     uvicorn.run("pocket_tts.main:web_app", host=host, port=port, reload=reload)
 
@@ -274,7 +315,7 @@ def generate(
     output_path: Annotated[
         str, typer.Option(help="Output path for generated audio")
     ] = "./tts_output.wav",
-    device: Annotated[str, typer.Option(help="Device to use")] = "cpu",
+    device: Annotated[str, typer.Option(help="Device to use (cpu, cuda, or auto)")] = "auto",
     max_tokens: Annotated[
         int, typer.Option(help="Maximum number of tokens per chunk.")
     ] = MAX_TOKEN_PER_CHUNK,
@@ -303,20 +344,23 @@ def generate(
             eos_threshold=eos_threshold,
             quantize=quantize,
         )
+        import torch
+        if device == "auto":
+            device = "cuda" if torch.cuda.is_available() else "cpu"
         tts_model.to(device)
 
         if voice is None:
             voice = get_default_voice_for_language(language)
         model_state_for_voice = tts_model.get_state_for_audio_prompt(voice)
-        # Stream audio generation directly to file or stdout
-        audio_chunks = tts_model.generate_audio_stream(
-            model_state=model_state_for_voice,
-            text_to_generate=text,
-            frames_after_eos=frames_after_eos,
-            max_tokens=max_tokens,
-        )
-
-        stream_audio_chunks(output_path, audio_chunks, tts_model.config.mimi.sample_rate)
+        with torch.autocast(device_type="cuda", dtype=torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16) if tts_model.device.type == "cuda" else torch.autocast(device_type="cpu", enabled=False):
+            # Stream audio generation directly to file or stdout
+            audio_chunks = tts_model.generate_audio_stream(
+                model_state=model_state_for_voice,
+                text_to_generate=text,
+                frames_after_eos=frames_after_eos,
+                max_tokens=max_tokens,
+            )
+            stream_audio_chunks(output_path, audio_chunks, tts_model.config.mimi.sample_rate)
 
         # Only print the result message if not writing to stdout
         if output_path != "-":

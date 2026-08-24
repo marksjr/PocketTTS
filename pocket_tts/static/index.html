@@ -1,122 +1,211 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pocket TTS - Streaming</title>
+    <title>Pocket TTS - Interface UI Avançada</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-        }
-        .spinner {
-            animation: spin 1s linear infinite;
-        }
-        @keyframes spin {
-            from { transform: rotate(0deg); }
-            to { transform: rotate(360deg); }
-        }
+        body { font-family: 'Inter', -apple-system, sans-serif; }
+        .spinner { animation: spin 1s linear infinite; }
+        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+        
+        /* Custom scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        ::-webkit-scrollbar-thumb { background: #c1c1c1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #a8a8a8; }
     </style>
 </head>
-<body class="bg-gray-50 min-h-screen">
-    <div class="max-w-xl mx-auto p-4 space-y-4">
-        <h1 class="text-xl font-bold text-center">Pocket TTS</h1>
-        
-        <div class="bg-white p-4 rounded-lg shadow">
-            <textarea
-                id="text-input"
-                class="w-full border rounded p-2"
-                placeholder="Enter your text here..."
-                rows="4"
-            >DEFAULT_TEXT_PROMPT</textarea>
+<body class="bg-slate-900 text-slate-200 h-screen overflow-hidden flex flex-col">
+    <!-- Navbar -->
+    <nav class="bg-slate-950 border-b border-slate-800 p-4 flex justify-between items-center shrink-0">
+        <div class="flex items-center gap-3">
+            <div class="w-8 h-8 rounded-lg bg-indigo-500 flex items-center justify-center text-white font-bold">
+                <i class="fa-solid fa-microphone-lines"></i>
+            </div>
+            <h1 class="text-xl font-bold tracking-tight text-white">Pocket TTS <span class="text-indigo-400 text-sm font-normal ml-2">v2.1 CUDA</span></h1>
         </div>
-
-        <div class="bg-white p-4 rounded-lg shadow">
-            <label for="voice-url-input" class="block text-sm font-medium text-gray-700 mb-2">
-                Optional voice URL (leave empty to use default voice):
-            </label>
-            <input
-                type="text"
-                id="voice-url-input"
-                class="w-full border rounded p-2"
-                placeholder="hf://kyutai/tts-voices/alba-mackenna/casual.wav"
-            />
-            <p class="text-xs text-gray-500 mt-1">
-                Supports: http://, https://, or hf:// URLs.<br>
-                You can also use predefined voices (language code in parentheses):<br>
-                "alba" (en), "anna" (en), "azelma" (en), "bill_boerst" (en), "caro_davy" (en),
-                "charles" (en), "cosette" (en), "eponine" (en), "eve" (en), "fantine" (en),
-                "george" (en),  "jane" (en), "javert" (en), "jean" (en),
-                "marius" (en), "mary" (en), "michael" (en), "paul" (en),
-                "peter_yearsley" (en), "stuart_bell" (en), "vera" (en), "giovanni" (it), "lola" (es), "juergen" (de), "rafael" (pt), "estelle" (fr).
-                <br/>
-                You can find more voices in our
-                <a
-                    href="https://huggingface.co/kyutai/tts-voices"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="text-blue-600 hover:underline"
-                >
-                    voice repository</a>.
-            </p>
+        <div class="flex items-center gap-6 text-sm">
+            <a href="/docs" target="_blank" class="text-slate-400 hover:text-white transition flex items-center gap-2 font-medium">
+                <i class="fa-solid fa-code"></i> API (Swagger)
+            </a>
+            <a href="/redoc" target="_blank" class="text-slate-400 hover:text-white transition flex items-center gap-2 font-medium">
+                <i class="fa-solid fa-book"></i> Documentation
+            </a>
         </div>
+    </nav>
 
-        <div class="bg-white p-4 rounded-lg shadow">
-            <label for="voice-wav-input" class="block text-sm font-medium text-gray-700 mb-2">
-                Or upload an audio file for voice cloning:
-            </label>
-            <input
-                type="file"
-                id="voice-wav-input"
-                class="w-full border rounded p-2"
-                accept=".wav,.mp3,.flac,.ogg,.m4a,audio/*"
-            />
-            <p class="text-xs text-gray-500 mt-1">
-                Upload an audio file (WAV, MP3, FLAC, etc.) to use as voice reference. Takes precedence over voice URL.
-                For best results,
-                <a
-                    href="https://podcast.adobe.com/en/enhance"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="text-blue-600 hover:underline"
-                    >clean the sample</a
-                >
-                first.
-            </p>
-        </div>
+    <!-- Main Content -->
+    <div class="flex flex-1 overflow-hidden">
+        <!-- Sidebar Controls -->
+        <div class="w-80 bg-slate-900 border-r border-slate-800 p-6 flex flex-col overflow-y-auto shrink-0 custom-scrollbar">
+            <h2 class="text-xs uppercase font-bold text-slate-500 mb-4 tracking-wider">Generation Settings</h2>
+            
+            <div class="space-y-6">
+                <!-- Language -->
+                <div>
+                    <label class="block text-sm font-medium text-slate-300 mb-2">Model / Language</label>
+                    <select id="language" class="w-full bg-slate-800 border border-slate-700 rounded-md p-2.5 text-sm text-slate-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none transition">
+                        <option value="portuguese_24l">Portuguese (24 Layers)</option>
+                        <option value="english">English</option>
+                        <option value="spanish_24l">Spanish (24 Layers)</option>
+                        <option value="french_24l">French (24 Layers)</option>
+                        <option value="german_24l">German (24 Layers)</option>
+                        <option value="italian_24l">Italian (24 Layers)</option>
+                    </select>
+                </div>
 
-        
-        <button
-            id="generate-btn"
-            class="w-full px-4 py-2 rounded text-white bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed"
-        >
-            <span id="generate-text">Generate audio</span>
-        </button>
+                <!-- Quality Presets -->
+                <div>
+                    <label class="block text-sm font-medium text-slate-300 mb-2">Performance Preset</label>
+                    <select id="preset" class="w-full bg-slate-800 border border-slate-700 rounded-md p-2.5 text-sm text-slate-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none transition" onchange="applyPreset(this.value)">
+                        <option value="balanced">Balanced (Recommended)</option>
+                        <option value="quality">High Quality (Slower)</option>
+                        <option value="fast">Fast (Lower Quality)</option>
+                    </select>
+                </div>
 
-        <div id="status" class="hidden">
-            <div class="flex items-center space-x-2">
-                <div id="status-spinner" class="spinner w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full"></div>
-                <span id="status-text"></span>
+                <!-- Parameters -->
+                <div class="bg-slate-950/50 p-4 rounded-lg border border-slate-800/50 space-y-4">
+                    <div>
+                        <div class="flex justify-between mb-1">
+                            <label class="text-xs font-medium text-slate-400">Temperature (Creativity)</label>
+                            <span id="temp-val" class="text-xs text-indigo-400">0.3</span>
+                        </div>
+                        <input type="range" id="temperature" min="0.1" max="1.5" step="0.1" value="0.3" class="w-full accent-indigo-500 h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer" oninput="document.getElementById('temp-val').innerText=this.value">
+                    </div>
+                    
+                    <div>
+                        <div class="flex justify-between mb-1">
+                            <label class="text-xs font-medium text-slate-400">Decode Steps (Quality)</label>
+                            <span id="steps-val" class="text-xs text-indigo-400">32</span>
+                        </div>
+                        <input type="range" id="decode_steps" min="8" max="64" step="8" value="32" class="w-full accent-indigo-500 h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer" oninput="document.getElementById('steps-val').innerText=this.value">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between mb-1">
+                            <label class="text-xs font-medium text-slate-400">Noise Clamp</label>
+                            <span id="noise-val" class="text-xs text-indigo-400">3.0</span>
+                        </div>
+                        <input type="range" id="noise_clamp" min="1.0" max="5.0" step="0.5" value="3.0" class="w-full accent-indigo-500 h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer" oninput="document.getElementById('noise-val').innerText=this.value">
+                    </div>
+                </div>
+
+                <hr class="border-slate-800">
+
+                <!-- Voice Selection -->
+                <div>
+                    <h2 class="text-xs uppercase font-bold text-slate-500 mb-4 tracking-wider">Voice & Cloning</h2>
+                    
+                    <label class="block text-sm font-medium text-slate-300 mb-2">Default Voice or URL</label>
+                    <input type="text" id="voice-url" class="w-full bg-slate-800 border border-slate-700 rounded-md p-2.5 text-sm text-slate-200 placeholder-slate-500 focus:border-indigo-500 outline-none" placeholder="e.g., rafael (pt), alba (en)">
+                    <p class="text-[10px] text-slate-500 mt-1.5 leading-tight">Supports: rafael (pt), estelle (fr), juergen (de), alba (en) or HuggingFace URLs.</p>
+                </div>
+
+                <div class="relative">
+                    <div class="absolute inset-0 flex items-center" aria-hidden="true">
+                        <div class="w-full border-t border-slate-700"></div>
+                    </div>
+                    <div class="relative flex justify-center">
+                        <span class="bg-slate-900 px-2 text-xs text-slate-500">OR</span>
+                    </div>
+                </div>
+
+                <!-- File Upload -->
+                <div>
+                    <label class="block text-sm font-medium text-slate-300 mb-2">Clone from Audio (.wav)</label>
+                    <div class="mt-1 flex justify-center rounded-lg border border-dashed border-slate-700 px-6 py-6 hover:border-indigo-500 hover:bg-slate-800/50 transition cursor-pointer" onclick="document.getElementById('voice-wav').click()">
+                        <div class="text-center">
+                            <i class="fa-solid fa-cloud-arrow-up text-3xl text-indigo-500 mb-2"></i>
+                            <div class="mt-2 flex text-sm leading-6 text-slate-400 justify-center">
+                                <span class="relative cursor-pointer rounded-md font-semibold text-indigo-400 hover:text-indigo-300">
+                                    <span>Upload file</span>
+                                    <input id="voice-wav" name="voice-wav" type="file" class="sr-only" accept=".wav,.mp3,.m4a">
+                                </span>
+                            </div>
+                            <p class="text-xs leading-5 text-slate-500" id="file-name">Clean WAV up to 10s</p>
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
 
-        <div id="audio-section" class="hidden">
-            <div class="bg-white p-4 rounded-lg shadow">
-                <h3 class="text-lg font-semibold mb-2">Generated Audio</h3>
-                <audio id="audio" controls class="w-full"></audio>
-                <div class="mt-2">
-                    <a id="download-link" class="text-blue-600 text-sm hover:underline">Download</a>
+        <!-- Main Workspace -->
+        <div class="flex-1 flex flex-col bg-slate-950 relative">
+            <div class="flex-1 p-8 flex flex-col max-w-5xl mx-auto w-full">
+                
+                <h2 class="text-2xl font-bold text-white mb-6">Text Editor</h2>
+                
+                <!-- Text Area -->
+                <div class="flex-1 flex flex-col relative group">
+                    <div class="absolute -inset-0.5 bg-gradient-to-r from-indigo-500 to-purple-600 rounded-xl blur opacity-20 group-hover:opacity-40 transition duration-1000 group-hover:duration-200"></div>
+                    <textarea id="text-input" class="relative flex-1 w-full bg-slate-900/90 border border-slate-700 rounded-xl p-6 text-lg text-slate-200 placeholder-slate-600 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 resize-none shadow-2xl" placeholder="Enter the text you want to transform into high-quality voice..."></textarea>
                 </div>
+
+                <!-- Actions -->
+                <div class="mt-8 flex items-center justify-between">
+                    <div id="status-container" class="flex-1">
+                        <div id="status" class="hidden flex items-center gap-3 bg-slate-900 border border-slate-800 rounded-lg px-4 py-3">
+                            <div id="status-spinner" class="spinner w-5 h-5 border-2 border-indigo-500 border-t-transparent rounded-full"></div>
+                            <span id="status-text" class="text-sm font-medium text-slate-300">Starting generation...</span>
+                            <span id="live-timer" class="text-sm font-mono text-indigo-400 ml-auto font-bold hidden">0.0s</span>
+                        </div>
+                    </div>
+                    
+                    <button id="generate-btn" class="ml-6 px-8 py-4 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-bold text-lg shadow-lg shadow-indigo-900/20 transition-all hover:-translate-y-0.5 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-3">
+                        <i class="fa-solid fa-play"></i>
+                        <span id="generate-text">Generate Audio</span>
+                    </button>
+                </div>
+
+                <!-- Audio Result -->
+                <div id="audio-section" class="hidden mt-8 bg-slate-900 border border-slate-800 rounded-xl p-6 shadow-2xl animate-[fadeIn_0.5s_ease-out]">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-lg font-semibold text-white flex items-center gap-2">
+                            <i class="fa-solid fa-headphones text-indigo-400"></i> Generated Result
+                        </h3>
+                        <a id="download-link" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-sm font-medium transition flex items-center gap-2">
+                            <i class="fa-solid fa-download"></i> Save WAV
+                        </a>
+                    </div>
+                    <audio id="audio" controls class="w-full h-12 rounded-lg"></audio>
+                </div>
+
             </div>
         </div>
     </div>
 
     <script>
+        // Preset Logic
+        function applyPreset(preset) {
+            const stepsInput = document.getElementById('decode_steps');
+            const tempInput = document.getElementById('temperature');
+            if (preset === 'fast') {
+                stepsInput.value = 16;
+                tempInput.value = 0.4;
+            } else if (preset === 'quality') {
+                stepsInput.value = 48;
+                tempInput.value = 0.2;
+            } else {
+                stepsInput.value = 32;
+                tempInput.value = 0.3;
+            }
+            document.getElementById('steps-val').innerText = stepsInput.value;
+            document.getElementById('temp-val').innerText = tempInput.value;
+        }
+
+        // UI Logic for File Upload text
+        document.getElementById('voice-wav').addEventListener('change', function(e) {
+            const fileName = e.target.files[0]?.name || 'Nenhum arquivo selecionado';
+            document.getElementById('file-name').textContent = fileName;
+        });
+
         class StreamingWavPlayer {
             constructor() {
-                this.audioContext = new (window.AudioContext || window.webkitAudioContext)(
-                    { latencyHint: "playback" }
-                );
+                this.audioContext = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "playback" });
                 this.sampleRate = 0;
                 this.numChannels = 0;
                 this.headerParsed = false;
@@ -126,24 +215,13 @@
                 this.isPlaying = false;
                 this.minBufferSize = 16384;
                 this.pcmData = new Uint8Array(0);
+                this.firstAudioPlayed = false;
             }
 
             parseWavHeader(header) {
                 const view = new DataView(header.buffer);
-
-                const riff = String.fromCharCode.apply(null, Array.from(header.slice(0, 4)));
-                const wave = String.fromCharCode.apply(null, Array.from(header.slice(8, 12)));
-
-                if (riff !== 'RIFF' || wave !== 'WAVE') {
-                    throw new Error('Invalid WAV file');
-                }
-
                 this.numChannels = view.getUint16(22, true);
                 this.sampleRate = view.getUint32(24, true);
-                const bitsPerSample = view.getUint16(34, true);
-
-                console.log(`WAV Format: ${this.sampleRate}Hz, ${this.numChannels} channels, ${bitsPerSample} bits`);
-
                 this.headerParsed = true;
             }
 
@@ -155,9 +233,7 @@
             }
 
             async tryPlayBuffer() {
-                if (!this.headerParsed || this.pcmData.length < this.minBufferSize) {
-                    return;
-                }
+                if (!this.headerParsed || this.pcmData.length < this.minBufferSize) return;
 
                 const bytesPerSample = this.numChannels * 2;
                 const samplesToPlay = Math.floor(this.pcmData.length / bytesPerSample);
@@ -168,12 +244,7 @@
                 const dataToPlay = this.pcmData.slice(0, bytesToPlay);
                 this.pcmData = this.pcmData.slice(bytesToPlay);
 
-                const audioBuffer = this.audioContext.createBuffer(
-                    this.numChannels,
-                    samplesToPlay,
-                    this.sampleRate
-                );
-
+                const audioBuffer = this.audioContext.createBuffer(this.numChannels, samplesToPlay, this.sampleRate);
                 const int16Data = new Int16Array(dataToPlay.buffer, dataToPlay.byteOffset, samplesToPlay * this.numChannels);
 
                 for (let channel = 0; channel < this.numChannels; channel++) {
@@ -192,7 +263,6 @@
 
                 source.start(startTime);
 
-                // Track first audio playback
                 if (!this.firstAudioPlayed && window.firstAudioCallback) {
                     this.firstAudioPlayed = true;
                     window.firstAudioCallback();
@@ -210,25 +280,15 @@
                 if (!this.headerParsed) {
                     const headerBytesNeeded = 44 - this.headerBytesReceived;
                     const bytesToCopy = Math.min(headerBytesNeeded, chunk.length);
-
-                    this.headerBuffer.set(
-                        chunk.slice(0, bytesToCopy),
-                        this.headerBytesReceived
-                    );
-
+                    this.headerBuffer.set(chunk.slice(0, bytesToCopy), this.headerBytesReceived);
                     this.headerBytesReceived += bytesToCopy;
-
                     if (this.headerBytesReceived >= 44) {
                         this.parseWavHeader(this.headerBuffer);
-
-                        if (chunk.length > bytesToCopy) {
-                            this.appendPcmData(chunk.slice(bytesToCopy));
-                        }
+                        if (chunk.length > bytesToCopy) this.appendPcmData(chunk.slice(bytesToCopy));
                     }
                 } else {
                     this.appendPcmData(chunk);
                 }
-
                 this.tryPlayBuffer();
             }
 
@@ -238,161 +298,157 @@
             }
         }
 
-        // Application state
         let streamingPlayer = null;
         let currentAudioBlob = null;
+        let timerInterval = null;
 
-        // DOM elements
-        const textInput = document.getElementById('text-input');
         const generateBtn = document.getElementById('generate-btn');
-        const generateText = document.getElementById('generate-text');
         const status = document.getElementById('status');
         const statusText = document.getElementById('status-text');
         const statusSpinner = document.getElementById('status-spinner');
         const audioSection = document.getElementById('audio-section');
-        const audio = document.getElementById('audio');
-        const downloadLink = document.getElementById('download-link');
+        const liveTimer = document.getElementById('live-timer');
 
-        // Event listeners
-        generateBtn.addEventListener('click', generateAudio);
-
-        function showStatus(message, isLoading = false) {
+        function showStatus(message, isLoading = false, isSuccess = false) {
             statusText.textContent = message;
             statusSpinner.style.display = isLoading ? 'block' : 'none';
             status.classList.remove('hidden');
+            
+            if(isSuccess) {
+                statusText.classList.add('text-emerald-400');
+                statusText.classList.remove('text-slate-300', 'text-red-400');
+                status.classList.add('border-emerald-500/30', 'bg-emerald-500/10');
+            } else if (!isLoading) {
+                statusText.classList.add('text-red-400');
+                statusText.classList.remove('text-slate-300', 'text-emerald-400');
+                status.classList.add('border-red-500/30', 'bg-red-500/10');
+            } else {
+                statusText.classList.add('text-slate-300');
+                statusText.classList.remove('text-red-400', 'text-emerald-400');
+                status.classList.remove('border-red-500/30', 'bg-red-500/10', 'border-emerald-500/30', 'bg-emerald-500/10');
+            }
         }
 
-        function hideStatus() {
-            status.classList.add('hidden');
-        }
-
-        async function generateAudio() {
-            const text = textInput.value.trim();
-
+        generateBtn.addEventListener('click', async () => {
+            const text = document.getElementById('text-input').value.trim();
             if (!text) {
-                showStatus('Please enter some text to generate speech.', false);
-                setTimeout(hideStatus, 3000);
+                showStatus('Please enter text to generate audio.', false);
                 return;
             }
 
-            // Stop any currently playing audio
             if (streamingPlayer) {
                 streamingPlayer.stop();
                 streamingPlayer = null;
             }
+            if (timerInterval) clearInterval(timerInterval);
 
-            // Track timing
             const startTime = performance.now();
             let firstAudioTime = null;
+            
+            liveTimer.classList.remove('hidden');
+            liveTimer.textContent = '0.0s';
+            timerInterval = setInterval(() => {
+                liveTimer.textContent = ((performance.now() - startTime) / 1000).toFixed(1) + 's';
+            }, 100);
 
-            // Set callback for first audio
             window.firstAudioCallback = () => {
                 if (!firstAudioTime) {
                     firstAudioTime = performance.now();
                     const timeToFirstAudio = ((firstAudioTime - startTime) / 1000).toFixed(2);
-                    showStatus(`First audio in ${timeToFirstAudio}s...`, true);
+                    showStatus(`Loading... First word in ${timeToFirstAudio}s`, true);
                 }
             };
 
-            // Update UI
             generateBtn.disabled = true;
-            generateText.textContent = 'Generating...';
-            showStatus('Generating speech...', true);
+            document.getElementById('generate-text').textContent = 'Processing...';
+            showStatus('Please wait: ' + (document.getElementById('language').value !== window.currentLanguage ? 'Switching AI...' : 'Starting neural synthesis...'), true);
+            window.currentLanguage = document.getElementById('language').value;
             audioSection.classList.add('hidden');
 
             try {
                 const formData = new FormData();
                 formData.append('text', text);
+                formData.append('language', document.getElementById('language').value);
+                formData.append('temperature', document.getElementById('temperature').value);
+                formData.append('decode_steps', document.getElementById('decode_steps').value);
+                formData.append('noise_clamp', document.getElementById('noise_clamp').value);
+                formData.append('eos_threshold', '0.1'); // default
+                formData.append('frames_after_eos', '10'); // default
+                
+                const voiceUrl = document.getElementById('voice-url').value.trim();
+                const voiceWavFile = document.getElementById('voice-wav').files[0];
 
-                // Add voice URL if provided (only if no WAV file is uploaded)
-                const voiceUrl = document.getElementById('voice-url-input').value.trim();
-                const voiceWavFile = document.getElementById('voice-wav-input').files[0];
+                if (voiceWavFile) formData.append('voice_wav', voiceWavFile);
+                else if (voiceUrl) formData.append('voice_url', voiceUrl);
 
-                if (voiceWavFile) {
-                    // If WAV file is uploaded, only use the WAV file (ignore voice URL)
-                    formData.append('voice_wav', voiceWavFile);
-                } else if (voiceUrl) {
-                    // Only use voice URL if no WAV file is uploaded
-                    formData.append('voice_url', voiceUrl);
-                }
-
-                const ttsEndpoint = `${window.location.pathname.replace(/\/+$/, '')}/tts`;
-
-                const response = await fetch(ttsEndpoint, {
-                    method: 'POST',
-                    body: formData
-                });
-
+                const response = await fetch('/tts', { method: 'POST', body: formData });
+                
                 if (!response.ok) {
-                    throw new Error(`Server error: ${response.status}`);
+                    const error = await response.json();
+                    throw new Error(error.detail || `Server error: ${response.status}`);
                 }
 
-                // Clone the response for both streaming and blob collection
-                const responseForPlayback = response.clone();
-                const responseForHistory = response.clone();
-
-                // Start streaming playback
-                const reader = responseForPlayback.body.getReader();
+                const reader = response.body.getReader();
                 streamingPlayer = new StreamingWavPlayer();
+                
+                const chunks = [];
+                let totalLength = 0;
 
                 const processStream = async () => {
                     try {
                         while (true) {
                             const { done, value } = await reader.read();
                             if (done) break;
-
                             if (value) {
+                                chunks.push(value);
+                                totalLength += value.length;
                                 streamingPlayer.addChunk(value);
                             }
                         }
-                    } catch (e) {
-                        console.error('Error processing stream:', e);
-                    }
+                    } catch (e) { console.error(e); }
                 };
 
-                // Start processing the stream
-                processStream();
+                await processStream();
 
-                // Also collect the full blob for download/audio element
-                const blob = await responseForHistory.blob();
-                const totalTime = ((performance.now() - startTime) / 1000).toFixed(2);
-                currentAudioBlob = blob;
+                if (totalLength > 44) {
+                    const allData = new Uint8Array(totalLength);
+                    let offset = 0;
+                    for (const chunk of chunks) {
+                        allData.set(chunk, offset);
+                        offset += chunk.length;
+                    }
+                    
+                    const dataView = new DataView(allData.buffer);
+                    dataView.setUint32(4, totalLength - 8, true);
+                    dataView.setUint32(40, totalLength - 44, true);
 
-                // Update UI with audio
-                const audioUrl = URL.createObjectURL(blob);
-                audio.src = audioUrl;
+                    const blob = new Blob([allData], { type: 'audio/wav' });
+                    const totalTime = ((performance.now() - startTime) / 1000).toFixed(2);
+                    clearInterval(timerInterval);
+                    liveTimer.textContent = totalTime + 's';
+                    
+                    const audioUrl = URL.createObjectURL(blob);
+                    document.getElementById('audio').src = audioUrl;
 
-                // Wait for audio metadata to load to get duration
-                audio.addEventListener('loadedmetadata', () => {
-                    const audioDuration = audio.duration;
-                    const speedRatio = (audioDuration / parseFloat(totalTime)).toFixed(1);
-
-                    const timeToFirst = firstAudioTime ? ((firstAudioTime - startTime) / 1000).toFixed(2) : 'N/A';
-
-                    showStatus(
-                        `✨ First audio: ${timeToFirst}s | Total: ${totalTime}s | ${speedRatio}x faster than real-time`,
-                        false
-                    );
-                });
-                downloadLink.href = audioUrl;
-                downloadLink.download = `tts-audio.wav`;
-                
-                audioSection.classList.remove('hidden');
+                    document.getElementById('audio').addEventListener('loadedmetadata', () => {
+                        const speedRatio = (document.getElementById('audio').duration / parseFloat(totalTime)).toFixed(1);
+                        const timeToFirst = firstAudioTime ? ((firstAudioTime - startTime) / 1000).toFixed(2) : 'N/A';
+                        showStatus(`✨ Success! Latency: ${timeToFirst}s | Total: ${totalTime}s | Speed: ${speedRatio}x GPU`, false, true);
+                    }, { once: true });
+                    
+                    document.getElementById('download-link').href = audioUrl;
+                    document.getElementById('download-link').download = `pocket_tts_${new Date().getTime()}.wav`;
+                    
+                    audioSection.classList.remove('hidden');
+                }
 
             } catch (error) {
-                console.error('Error generating audio:', error);
-                showStatus(`Error: ${error.message}`, false);
-                setTimeout(hideStatus, 3000);
+                clearInterval(timerInterval);
+                showStatus(error.message, false);
             } finally {
-                // Re-enable button
                 generateBtn.disabled = false;
-                generateText.textContent = 'Generate Audio';
+                document.getElementById('generate-text').textContent = 'Generate Audio';
             }
-        }
-
-        // Focus on text input when page loads
-        window.addEventListener('load', () => {
-            textInput.focus();
         });
     </script>
 </body>
